@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Uni Settings</title>
+  <link rel="stylesheet" href="options.css" />
+</head>
+<body>
+  <div class="page">
+    <header class="header">
+      <div class="brand">
+        <span class="brand-icon">U</span>
+        <div>
+          <h1>Uni</h1>
+          <p class="subtitle">Select text anywhere. Get accurate, grounded answers.</p>
+        </div>
+      </div>
+    </header>
+
+    <main class="content">
+      <section class="card">
+        <h2>Connection</h2>
+        <div class="field">
+          <label class="toggle">
+            <input type="checkbox" id="enabled" />
+            <span>Enable Uni on webpages</span>
+          </label>
+        </div>
+        <div class="field">
+          <label for="apiMode">API mode</label>
+          <select id="apiMode">
+            <option value="direct">Direct (local API key)</option>
+            <option value="proxy">Proxy server</option>
+          </select>
+          <p class="hint">Use proxy mode to keep your Groq key on a backend server.</p>
+        </div>
+        <div class="field" id="apiKeyGroup">
+          <label for="apiKey">Groq API key</label>
+          <div class="secret-field"><input type="password" id="apiKey" autocomplete="off" placeholder="Paste key here" /><button type="button" class="mini-btn" id="toggleApiKey" aria-pressed="false">Show</button></div>
+          <p class="hint">Stored in chrome.storage.local on this device only (not synced). Never hardcoded.</p>
+        </div>
+        <div class="field hidden" id="proxyUrlGroup">
+          <label for="proxyUrl">Proxy URL</label>
+          <input type="url" id="proxyUrl" placeholder="http://localhost:3847" />
+          <p class="hint">Your proxy should expose POST /v1/chat/completions with GROQ_API_KEY in env.</p>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Model</h2>
+        <div class="grid-2">
+          <div class="field">
+            <label for="model">Model name</label>
+            <input type="text" id="model" placeholder="llama-3.3-70b-versatile" />
+          </div>
+          <div class="field">
+            <label for="temperature">Temperature</label>
+            <input type="number" id="temperature" min="0" max="2" step="0.1" />
+          </div>
+          <div class="field">
+            <label for="maxTokens">Max tokens</label>
+            <input type="number" id="maxTokens" min="64" max="4096" step="1" />
+          </div>
+        </div>
+      </section>
+
+
+
+      <section class="card">
+        <h2>Interface</h2>
+        <div class="grid-2">
+          <div class="field">
+            <label for="themeMode">Theme</label>
+            <select id="themeMode">
+              <option value="glyph">Glyph</option>
+              <option value="adaptive">Adaptive</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="motionIntensity">Motion intensity</label>
+            <select id="motionIntensity">
+              <option value="off">Off</option>
+              <option value="low">Low</option>
+              <option value="medium">Medium</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="toggle">
+              <input type="checkbox" id="visualAccentsEnabled" />
+              <span>Visual glyph accents</span>
+            </label>
+          </div>
+        </div>
+        <p class="hint">Glyph accents are local UI only. They are not sent to Groq and are not copied with answers.</p>
+      </section>
+
+      <section class="card">
+        <h2>Agent</h2>
+        <div class="grid-2">
+          <div class="field">
+            <label class="toggle">
+              <input type="checkbox" id="personalityEnabled" />
+              <span>Personality enabled</span>
+            </label>
+          </div>
+          <div class="field">
+            <label class="toggle">
+              <input type="checkbox" id="asciiAnimationsEnabled" />
+              <span>ASCII animations</span>
+            </label>
+          </div>
+          <div class="field">
+            <label for="quirkLevel">Quirk level</label>
+            <select id="quirkLevel">
+              <option value="off">Off</option>
+              <option value="low">Low</option>
+              <option value="medium">Medium</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="responseStyle">Response style</label>
+            <select id="responseStyle">
+              <option value="direct">Direct</option>
+              <option value="explainer">Explainer</option>
+              <option value="study">Study</option>
+              <option value="developer">Developer</option>
+              <option value="professional">Professional</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="answerLength">Answer length</label>
+            <select id="answerLength">
+              <option value="short">Short</option>
+              <option value="balanced">Balanced</option>
+              <option value="detailed">Detailed</option>
+            </select>
+          </div>
+        </div>
+        <p class="hint">Uni uses these settings internally to classify, plan, validate, and render answers. They do not expose prompts in the live panel.</p>
+      </section>
+
+      <section class="card privacy-card">
+        <h2>Privacy</h2>
+        <ul class="privacy-list">
+          <li>When you click the Uni bubble, your <strong>selected text</strong> and prompts are sent to Groq or your configured proxy.</li>
+          <li>Uni does <strong>not</strong> collect or store browsing history.</li>
+          <li>Page URLs are <strong>not</strong> sent unless you enable the option below.</li>
+          <li>Selected text is <strong>never logged</strong> by Uni in production.</li>
+        </ul>
+        <div class="field">
+          <label class="toggle">
+            <input type="checkbox" id="sendPageUrl" />
+            <span>Include page URL in requests (off by default)</span>
+          </label>
+          <p class="hint">When enabled, the current tab URL is sent as optional context with your selection.</p>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Prompts</h2>
+        <div class="field">
+          <label for="systemPrompt">System prompt</label>
+          <textarea id="systemPrompt" rows="10"></textarea>
+          <p class="hint">Controls accuracy rules and overall assistant behavior.</p>
+        </div>
+        <div class="field">
+          <label for="responseInstructions">Extra response instructions</label>
+          <textarea id="responseInstructions" rows="4"></textarea>
+          <p class="hint">Default instructions sent with every selection. They are used internally and are never shown in the live answer panel.</p>
+        </div>
+      </section>
+
+      <div class="actions">
+        <button type="button" class="btn primary" id="saveBtn">Save settings</button>
+        <button type="button" class="btn" id="resetBtn">Reset to defaults</button>
+      </div>
+
+      <p class="status" id="status" role="status" aria-live="polite"></p>
+    </main>
+  </div>
+  <script type="module" src="options.js"></script>
+</body>
+</html>

@@ -1,0 +1,74 @@
+{
+  "manifest_version": 3,
+  "name": "Uni",
+  "version": "1.0.0",
+  "description": "Select text on webpages for Groq-powered answers. Sends only your selection (and optional page URL) to Groq or your proxy. No browsing history collected.",
+  "permissions": [
+    "storage"
+  ],
+  "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "host_permissions": [
+    "https://api.groq.com/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ],
+  "background": {
+    "service_worker": "src/background/service-worker.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "src/lib/constants-content.js",
+        "src/content/guards.js",
+        "src/lib/cssSanitizer.js",
+        "src/lib/outputSanitizer.js",
+        "src/lib/selectionText.js",
+        "src/lib/styleSampler.js",
+        "src/ui/themeRegistry.js",
+        "src/ui/expressionRegistry.js",
+        "src/ui/themeRegistry.js",
+        "src/lib/expressions.js",
+        "src/lib/animationState.js",
+        "src/content/overlay.js",
+        "src/content/content.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ],
+  "options_page": "src/options/options.html",
+  "action": {
+    "default_title": "Uni Settings",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "src/styles/uni.css",
+        "icons/*",
+        "src/ui/expressionRegistry.js"
+      ],
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ]
+    }
+  ]
+}

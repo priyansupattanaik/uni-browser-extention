@@ -1,0 +1,17 @@
+{
+  "name": "uni-extension",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Uni browser extension - Groq-powered text selection assistant",
+  "scripts": {
+    "verify": "node scripts/verify.js",
+    "lint": "node scripts/lint.js",
+    "test": "node scripts/test-all.js",
+    "check:security": "node scripts/check-security.js",
+    "icons": "node scripts/generate-icons.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

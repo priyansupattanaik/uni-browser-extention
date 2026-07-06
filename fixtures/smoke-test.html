@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Uni Smoke Test Fixtures</title>
+  <style>
+    body { font-family: Georgia, serif; margin: 0; line-height: 1.6; }
+    .plain { background: #ffffff; color: #111; padding: 24px; }
+    .dark { background: #121212; color: #f2f2f2; padding: 24px; }
+    .colored { background: #1e3a5f; color: #e8f1ff; padding: 24px; border-radius: 12px; margin: 16px; }
+    .small { font-size: 11px; padding: 24px; background: #fafafa; }
+    article { max-width: 680px; margin: 0 auto; padding: 24px; }
+    .nested { border: 1px solid #ccc; padding: 16px; margin: 16px 0; background: #f7f7f7; }
+    .long { height: 200vh; padding: 24px; background: #fff; }
+    h1 { font-size: 1.4rem; }
+    p { margin: 0 0 12px; }
+  </style>
+</head>
+<body>
+  <section class="plain" id="plain-white">
+    <h1>Plain white section</h1>
+    <p id="direct-answer">The contract start date is March 4, 2026 and the annual fee is $12,500.</p>
+  </section>
+
+  <section class="dark" id="dark-theme">
+    <h1>Dark themed section</h1>
+    <p id="insufficient-info">The paragraph mentions a meeting but does not say when or where it happened.</p>
+  </section>
+
+  <article id="article-like">
+    <h1>Article-like section</h1>
+    <p>Researchers reported a 14% increase in sample size during the second trial phase.</p>
+    <p id="ambiguous-text">The policy may change depending on future conditions and stakeholder input.</p>
+  </article>
+
+  <section class="colored" id="colored-bg">
+    <h1>Colored background section</h1>
+    <p id="summary-target">Photosynthesis converts light energy into chemical energy stored in glucose.</p>
+  </section>
+
+  <section class="small" id="small-font">
+    <h1>Small font section</h1>
+    <p id="explanation-target">A CPU cache is a smaller, faster memory layer that stores frequently accessed data.</p>
+  </section>
+
+  <section class="plain">
+    <h1>Nested elements</h1>
+    <div class="nested">
+      <div class="nested">
+        <p id="nested-select">Nested paragraph: the refund window is 30 days from purchase.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="long" id="scroll-doc">
+    <h1>Long document (scroll test)</h1>
+    <p>Scroll down and select this sentence near the bottom to test repositioning.</p>
+    <div style="height: 120vh;"></div>
+    <p id="scroll-target">Bottom selection target: server maintenance is scheduled for Sunday.</p>
+  </section>
+</body>
+</html>

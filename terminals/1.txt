@@ -1,0 +1,8 @@
+---
+pid: 20888
+cwd: "D:\My Creations\browser_extention\uni"
+command: "$env:GROQ_API_KEY=\"test_key_for_startup\"; node \"D:\\My Creations\\browser_extention\\uni\\proxy\\server.js\""
+started_at: 2026-07-06T04:29:44.698Z
+running_for_ms: 1914982  
+---
+Uni Groq proxy listening on http://localhost:3847
