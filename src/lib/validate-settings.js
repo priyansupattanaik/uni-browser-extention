@@ -90,11 +90,11 @@ export function validateSettings(settings) {
   }
 
   if (data.themeMode === "matrix") data.themeMode = "glyph";
-  if (!["adaptive", "glyph"].includes(data.themeMode)) {
+  if (!["adaptive", "glyph", "halftone"].includes(data.themeMode)) {
     issues.push({
       code: ERROR_CODES.INVALID_SETTINGS,
       field: "themeMode",
-      message: "Theme must be adaptive or glyph."
+      message: "Theme must be adaptive, glyph, or halftone."
     });
   }
 

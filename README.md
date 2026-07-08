@@ -222,3 +222,94 @@ Edit the central registry in `src/ui/expressionRegistry.js` and `src/ui/expressi
 ### Reduced motion
 
 When `prefers-reduced-motion: reduce` is set, expression cycling and bounce animations are disabled. Turning off ASCII animations in settings hides the expression face entirely while preserving status text.
+
+## Formatted Answers
+
+Uni renders model answers locally inside the extension Shadow DOM with a small safe renderer. It supports Markdown paragraphs, headings, emphasis, inline code, fenced code blocks, ordered and unordered lists, blockquotes, horizontal rules, safe links, and Markdown tables.
+
+Math is supported with a local readable fallback rather than bundled KaTeX. Inline math such as `\(x^2 + y^2\)` and block math such as `\[ x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a} \]` render as styled math text, including fractions, superscripts, subscripts, square-root text, modulo, and multi-step equations. Raw LaTeX that is not recognized remains readable text instead of being trusted as HTML.
+
+Tables and code blocks scroll horizontally inside the answer panel on narrow pages. The Copy button copies only the sanitized answer text returned by the agent, preserving Markdown, LaTeX, code, and table source. It does not copy toolbar labels, Glyph accents, status text, hidden prompt data, or selected-text metadata.
+
+The renderer never trusts model output as HTML. It builds DOM nodes with `createElement` and `textContent`, blocks unsafe link protocols such as `javascript:`, and uses no remote scripts, CDN stylesheets, or production logging of selected text, prompts, request bodies, or API keys.
+
+To test formatting locally:
+
+```powershell
+npm run verify
+npm run lint
+npm run check:security
+npm test
+```
+
+## Logo And UI Polish
+
+Uni uses the provided `logo-uni.png` as the official source logo. The extension copy lives at `icons/logo-uni.png`, with derived manifest icons at `icons/icon-16.png`, `icons/icon-32.png`, `icons/icon-48.png`, and `icons/icon-128.png`.
+
+The logo appears in the browser action icon set, settings header, selection bubble, and answer toolbar. It is decorative in the overlay, so the answer body remains the first meaningful panel content and the Copy button still copies only the answer text.
+
+The Glyph UI keeps the monochrome glass/dot style while using shorter bubble and panel transitions for a snappier feel. Motion still respects the extension motion setting and `prefers-reduced-motion`.
+
+Logo/icon verification:
+
+```powershell
+npm run icons
+node scripts/test-logo-assets.js
+```
+
+Browser smoke verification with Edge and a local mock proxy:
+
+```powershell
+$env:NODE_PATH='C:\Users\ircpr\.cache\codex-runtimes\codex-primary-runtime\dependencies\node\node_modules;C:\Users\ircpr\.cache\codex-runtimes\codex-primary-runtime\dependencies\node\node_modules\.pnpm\node_modules'
+node scripts\browser-format-smoke.js
+```
+
+## Robust Selection Detection
+
+Uni listens for `selectionchange`, pointer/mouse/touch release, context menu, keyup, focus/pageshow, and the `Ctrl+Shift+U` fallback shortcut. Selection extraction supports normal document text, contenteditable regions, text-like inputs, textareas, accessible open Shadow DOM selections, and same-origin frames where the content script can run. Password fields are ignored.
+
+The selection engine uses safe metadata only: source type, selected-text length, and rectangle status. It does not log selected text content, prompts, API keys, raw request bodies, or model messages.
+
+Known limits:
+
+- Browser-restricted pages such as `chrome://`, `edge://`, extension pages, and browser store pages are unsupported.
+- Closed Shadow DOM cannot be inspected if the page does not expose the browser selection normally.
+- Cross-origin iframes may show a frame-local bubble when the content script can run there; top-frame overlay coordination is intentionally not forced.
+- ChatGPT, Gemini, and NotebookLM logged-in assistant surfaces may require an authenticated browser profile to test fully. Logged-out reachable text was smoke-tested with the unpacked extension.
+
+Troubleshooting selection:
+
+- If the bubble does not appear after mouse selection, press `Ctrl+Shift+U` while the text is still selected.
+- If the extension was just reloaded, refresh the page so content scripts remount.
+- For dynamic apps, select again after navigation or route changes; Uni also watches SPA route changes and recovers removed overlay hosts.
+
+Selection fixture smoke:
+
+```powershell
+$env:NODE_PATH='C:\Users\ircpr\.cache\codex-runtimes\codex-primary-runtime\dependencies\node\node_modules;C:\Users\ircpr\.cache\codex-runtimes\codex-primary-runtime\dependencies\node\node_modules\.pnpm\node_modules'
+node scripts\browser-selection-smoke.js
+```
+
+## High-fidelity rich selection extraction
+
+Uni now clones the selected DOM range and converts supported structure to Markdown/LaTeX before sending it to the agent. This improves formatted math such as visual fractions, superscripts/subscripts, MathML, KaTeX-like annotations, MathJax-like accessible math, tables, code blocks, lists, and mixed rich text.
+
+Important limitations: inaccessible SVG/canvas/image math can only use accessible labels such as `aria-label` or `title`; closed Shadow DOM and browser-restricted frames cannot be semantically inspected. If no semantic structure is available, Uni falls back to readable selected text rather than inventing missing numerator/denominator content.
+
+Verification commands:
+
+```bash
+npm run verify
+npm run lint
+npm run check:security
+npm test
+```
+
+For manual fixture testing, serve `fixtures/` and select content in the `format-*` pages, especially `format-fraction-html.html`.
+## Uni Halftone Glyph Theme
+
+Uni includes a selectable Halftone theme inspired by paper, ink, dot grids, and lightweight shader-like texture. It uses only local CSS radial gradients and pseudo-elements inside Uni's Shadow DOM; no remote assets, CDN scripts, canvas, or shader dependencies are used.
+
+Theme controls are in Settings under Interface: Adaptive, Glyph, and Halftone. Glyph remains the default for compatibility; Halftone can be selected and is covered by browser smoke tests. Dot accents, ASCII animations, and motion intensity remain user-controllable and respect reduced-motion preferences.
+
+The Halftone UI keeps the answer-first panel structure, copy-only-answer behavior, rich math extraction, and Markdown/math/table/code renderer unchanged.

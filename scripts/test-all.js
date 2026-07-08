@@ -12,9 +12,13 @@ const steps = [
   "test-prompt-builder.js",
   "test-agent.js",
   "test-selection-text.js",
+  "test-selection-engine.js",
+  "test-rich-selection-extractor.js",
   "test-agent-settings.js",
   "test-theme-settings.js",
+  "test-logo-assets.js",
   "test-output-sanitizer.js",
+  "test-answer-renderer.js",
   "test-expressions.js"
 ];
 
@@ -24,3 +28,4 @@ for (const step of steps) {
 }
 
 console.log("\nAll automated tests passed.");
+

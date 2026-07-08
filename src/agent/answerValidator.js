@@ -11,6 +11,12 @@ export function validateAnswer(answer, selectedText = '', plan = {}, settings = 
   if (looksLikeRawJson(raw)) issues.push('raw_json');
   if (FAKE_CITATION_PATTERN.test(raw) && !/https?:\/\//i.test(selectedText)) issues.push('unsupported_citation');
   if (isGenericFiller(raw)) issues.push('generic_filler');
+  if ((plan.intent === 'solve_math' || plan.preserveMathNotation) && isMathHeavy(raw) && !hasReadableMathStructure(raw)) {
+    issues.push('math_formatting_missing');
+  }
+  if (plan.responseType === 'code' && looksLikeCodeExplanation(raw) && !/```/.test(raw)) {
+    issues.push('code_fence_missing');
+  }
 
   if (plan.requiresInsufficientAnswer && !/does not contain enough information|not enough/i.test(raw)) {
     return safeResult(INSUFFICIENT, ['forced_insufficient_context']);
@@ -52,3 +58,14 @@ function extractNumbersAndDates(text) {
 }
 
 export { INSUFFICIENT };
+function isMathHeavy(text) {
+  return /\\frac|\\sqrt|\\bmod|\bmod\b|\(|\)|\^|_|\d+\s*(?:[+\-*/=]|mod|divided by|remainder)/i.test(text);
+}
+
+function hasReadableMathStructure(text) {
+  return /\\\[[\s\S]*\\\]|\\\([\s\S]*\\\)|\$\$|\\frac|\\sqrt|(?:^|\n)\s*[-*]\s+|(?:^|\n)\s*\d+\./.test(text);
+}
+
+function looksLikeCodeExplanation(text) {
+  return /\b(function|const|let|class|return|import|def|public|console\.log)\b|[{};]/.test(text);
+}

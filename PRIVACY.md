@@ -68,3 +68,18 @@ Reset removes synced settings and deletes the locally stored API key.
 - Keep page URLs out of requests (default)
 - Use proxy mode to avoid storing the Groq key in the browser
 - Edit or reset prompts at any time from settings; live answers do not expose those prompts
+## Local Answer Rendering
+
+Formatted answers are rendered locally in the extension. Uni may send the selected text to Groq or to the configured Groq-compatible proxy to generate an answer, but Markdown, math fallback rendering, tables, and code formatting are processed locally after the response is received.
+
+Model output is treated as untrusted content. The answer renderer builds safe DOM nodes and does not execute raw HTML, event handlers, scripts, iframes, SVG payloads, or `javascript:` links. Copying an answer copies the answer text only and does not include toolbar labels, Glyph UI decorations, hidden prompts, request bodies, selected-text metadata, or API keys.
+
+API key handling and the optional page URL setting are unchanged. Production code must not log selected text, prompts, raw request bodies, full messages, or API keys.
+
+## Selection Sources
+
+Uni can detect selected text from regular page content, supported text inputs, textareas, contenteditable regions, open Shadow DOM selections, and frames where the extension content script is allowed to run. The privacy behavior is unchanged: selected text is sent only when you activate Uni for an answer, and diagnostics/tests must not log the selected text content, prompts, API keys, raw request bodies, or model messages.
+
+## Structured extraction privacy note
+
+Uni structurally extracts selected content locally in the browser before sending the selected content to Groq or the configured proxy. This extraction may preserve math, table, code, and list structure, but extraction metadata is internal and selected content is not logged by production code.

@@ -44,7 +44,7 @@ for (const state of requiredStates) {
   assert(`${state} has status text`, typeof EXPRESSION_STATES[state].statusText === "string");
 }
 
-assert("idle expression is ._.", EXPRESSION_STATES.idle.expression === "._.");
+assert("idle expression is <.>", EXPRESSION_STATES.idle.expression === "<.>");
 assert("answer ready settles to idle", EXPRESSION_STATES.answer_ready.thenIdle === true);
 assert("thinking cycles 3 frames", EXPRESSION_STATES.thinking.sequence?.length === 3);
 assert("selection cycles 2 frames", EXPRESSION_STATES.selection_detected.sequence?.length === 2);
@@ -56,7 +56,7 @@ assert("NETWORK maps to network_error", errorStateForCode("NETWORK") === "networ
 assert("unknown code maps to error", errorStateForCode("FOO") === "error");
 
 assert("legacy loading maps", getExpressionConfig("loading")?.expression === "...");
-assert("getExpressionConfig returns reading", getExpressionConfig("reading")?.expression === "...");
+assert("getExpressionConfig returns reading", getExpressionConfig("reading")?.expression === "<.>");
 assert("animations disabled returns null", getExpressionConfig("reading", { asciiAnimationsEnabled: false }) === null);
 
 const el = { textContent: "", classList: { _set: new Set(), add(c) { this._set.add(c); }, remove(c) { this._set.delete(c); } } };
@@ -66,10 +66,10 @@ controller.setState("thinking");
 assert("reduced motion uses fallback", el.textContent === "...");
 assert("status text updated", status.textContent === "Thinking");
 controller.setState("answer_ready");
-assert("answer ready expression", el.textContent === "ok");
+assert("answer ready expression", el.textContent === "v.v");
 controller.destroy();
 controller.setState("idle");
-assert("destroyed controller ignores setState", el.textContent === "ok");
+assert("destroyed controller ignores setState", el.textContent === "v.v");
 
 const disabledEl = { textContent: "old", classList: { add() {}, remove() {} } };
 const disabled = new UniExpressionController({ element: disabledEl, animationsEnabled: false });

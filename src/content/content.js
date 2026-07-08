@@ -1,41 +1,92 @@
-/* global UniOverlay, UniGuards, UNI_CONSTANTS, UniSelectionText */
+/* global UniOverlay, UniGuards, UNI_CONSTANTS, UniSelectionText, UniSelectionEngine, UniRichSelectionExtractor */
 (function () {
   const MIN_NONSPACE_CHARS = 2;
-  const DEBOUNCE_MS = 120;
+  const SELECTION_DEBOUNCE_MS = 70;
+  const POINTER_SETTLE_MS = 40;
+  const ROUTE_SETTLE_MS = 120;
+  const BUBBLE_HIDE_GRACE_MS = 220;
+  const SAME_SELECTION_RECT_TOLERANCE = 24;
 
   let overlay = null;
+  let selectionEngine = null;
   let debounceTimer = null;
+  let routeTimer = null;
+  let hideBubbleTimer = null;
+  let observer = null;
   let lastSelectionKey = "";
+  let listenersBound = false;
+  let historyPatched = false;
 
   function init() {
     if (!UniGuards.isSupportedPage()) return;
-    if (window !== window.top) return;
     if (document.documentElement.dataset.uniMounted) return;
 
     UniGuards.safeRun(() => {
       document.documentElement.dataset.uniMounted = "true";
-
-      overlay = new UniOverlay();
-      overlay.onQuery = queryGroq;
-      overlay.mount();
-
-      document.addEventListener("mouseup", onMouseUp, false);
-      document.addEventListener("keyup", onKeyUp, false);
-      document.addEventListener("selectionchange", onSelectionChange);
-      document.addEventListener("keydown", onKeyDown, false);
+      ensureOverlay();
+      bindGlobalListeners();
+      patchHistoryOnce();
+      startLifecycleObserver();
     }, null);
   }
 
-  function onMouseUp() {
-    scheduleSelectionCheck();
+  function ensureOverlay() {
+    if (!overlay) {
+      overlay = new UniOverlay();
+      overlay.onQuery = queryGroq;
+      overlay.mount();
+    } else {
+      overlay.createBubbleHost?.();
+      overlay.createPanelHost?.();
+    }
+
+    if (!selectionEngine) {
+      selectionEngine = UniSelectionEngine.createSelectionEngine({
+        root: window,
+        document,
+        minNonSpaceChars: MIN_NONSPACE_CHARS,
+        semanticTextFromRange: UniSelectionText?.semanticTextFromRange,
+        richSelectionExtractor: typeof UniRichSelectionExtractor !== "undefined" ? UniRichSelectionExtractor : null
+      });
+    }
   }
 
-  function onKeyUp() {
-    scheduleSelectionCheck();
+  function bindGlobalListeners() {
+    if (listenersBound) return;
+    listenersBound = true;
+
+    document.addEventListener("selectionchange", () => scheduleSelectionCheck("selectionchange"), true);
+    document.addEventListener("pointerdown", onPointerEvent, true);
+    document.addEventListener("pointerup", onPointerUp, true);
+    document.addEventListener("mouseup", onPointerUp, true);
+    document.addEventListener("touchend", onTouchEnd, true);
+    document.addEventListener("contextmenu", onPointerUp, true);
+    document.addEventListener("keyup", (event) => scheduleSelectionCheck(`keyup:${event.key || ""}`), true);
+    document.addEventListener("keydown", onKeyDown, true);
+    document.addEventListener("visibilitychange", onVisibilityChange, true);
+    window.addEventListener("focus", () => scheduleSelectionCheck("focus"), true);
+    window.addEventListener("pageshow", () => scheduleSelectionCheck("pageshow"), true);
+    window.addEventListener("popstate", () => scheduleRouteRecovery("popstate"), true);
   }
 
-  function onSelectionChange() {
-    scheduleSelectionCheck();
+  function onPointerEvent(event) {
+    selectionEngine?.rememberPointer(event);
+  }
+
+  function onPointerUp(event) {
+    selectionEngine?.rememberPointer(event);
+    scheduleSelectionCheck("pointerup", POINTER_SETTLE_MS);
+  }
+
+  function onTouchEnd(event) {
+    const touch = event.changedTouches?.[0];
+    if (touch) selectionEngine?.rememberPointer({ clientX: touch.clientX, clientY: touch.clientY, target: event.target });
+    scheduleSelectionCheck("touchend", POINTER_SETTLE_MS + 40);
+  }
+
+  function onVisibilityChange() {
+    if (document.visibilityState === "hidden") overlay?.hideBubble();
+    else scheduleSelectionCheck("visibilitychange");
   }
 
   function onKeyDown(e) {
@@ -46,13 +97,14 @@
 
     const isToggle = (e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "u";
     if (!isToggle) return;
-    if (isEditableTarget(document.activeElement)) return;
 
     e.preventDefault();
-    toggleUni();
+    e.stopPropagation();
+    toggleUni("shortcut");
   }
 
-  function toggleUni() {
+  function toggleUni(reason = "shortcut") {
+    ensureOverlay();
     if (!overlay) return;
 
     if (overlay.isPanelOpen()) {
@@ -60,128 +112,115 @@
       return;
     }
 
-    const snapshot = getValidSelectionSnapshot();
+    const snapshot = getValidSelectionSnapshot(reason);
     if (!snapshot) return;
 
     lastSelectionKey = "";
     overlay.activateSelection(snapshot);
   }
 
-  function scheduleSelectionCheck() {
+  function scheduleSelectionCheck(reason = "auto", delay = SELECTION_DEBOUNCE_MS) {
+    ensureOverlay();
     clearTimeout(debounceTimer);
-    debounceTimer = setTimeout(evaluateSelection, DEBOUNCE_MS);
+    debounceTimer = setTimeout(() => evaluateSelection(reason), delay);
   }
 
-  function evaluateSelection() {
-    if (!overlay) return;
+  function evaluateSelection(reason = "auto") {
+    ensureOverlay();
+    if (!overlay || overlay.isPanelOpen()) return;
 
     UniGuards.safeRun(() => {
-      const snapshot = getValidSelectionSnapshot();
+      const snapshot = getValidSelectionSnapshot(reason);
       if (!snapshot) {
-        lastSelectionKey = "";
-        overlay.hideBubble();
+        scheduleBubbleHide();
         return;
       }
 
-      const key = `${snapshot.text}::${snapshot.rect.top}:${snapshot.rect.left}`;
-      if (key === lastSelectionKey) return;
+      cancelBubbleHide();
+      const key = stableSelectionKey(snapshot);
+      if (isSameVisibleSelection(key, snapshot)) return;
       lastSelectionKey = key;
 
       overlay.showBubble(snapshot);
     }, null);
   }
 
-  function getValidSelectionSnapshot() {
-    const selection = window.getSelection();
-    if (!selection || selection.isCollapsed || selection.rangeCount === 0) {
-      return null;
-    }
 
-    const range = selection.getRangeAt(0);
-    const text = getSelectionText(range, selection).trim();
-    if (countNonSpaceChars(text) < MIN_NONSPACE_CHARS) return null;
-    if (isInsideUniUi(range)) return null;
+  function stableSelectionKey(snapshot) {
+    return `${snapshot.source}:${snapshot.text}`;
+  }
 
-    const rect = getSelectionRect(range);
-    if (!rect || (rect.width === 0 && rect.height === 0)) return null;
+  function isSameVisibleSelection(key, snapshot) {
+    if (key !== lastSelectionKey || !overlay.isBubbleVisible()) return false;
+    const current = overlay.selectionRect;
+    if (!current) return true;
+    const dx = Math.abs((current.left || 0) - (snapshot.rect.left || 0));
+    const dy = Math.abs((current.top || 0) - (snapshot.rect.top || 0));
+    if (dx <= SAME_SELECTION_RECT_TOLERANCE && dy <= SAME_SELECTION_RECT_TOLERANCE) return true;
+    overlay.selectionRect = snapshot.rect;
+    overlay.anchorElement = snapshot.anchorElement;
+    overlay.reposition();
+    return true;
+  }
 
+  function scheduleBubbleHide() {
+    clearTimeout(hideBubbleTimer);
+    hideBubbleTimer = setTimeout(() => {
+      const stillEmpty = !getValidSelectionSnapshot("hide-check");
+      if (stillEmpty) {
+        lastSelectionKey = "";
+        overlay.hideBubble();
+      }
+      hideBubbleTimer = null;
+    }, BUBBLE_HIDE_GRACE_MS);
+  }
+
+  function cancelBubbleHide() {
+    if (!hideBubbleTimer) return;
+    clearTimeout(hideBubbleTimer);
+    hideBubbleTimer = null;
+  }
+  function getValidSelectionSnapshot(reason = "auto") {
+    const info = selectionEngine?.getCurrentSelectionInfo(reason);
+    if (!info) return null;
     return {
-      text,
-      rect,
-      anchorElement: getAnchorElement(range)
+      text: info.text,
+      rect: info.rect,
+      anchorElement: info.anchorElement,
+      source: info.source,
+      meta: selectionEngine.getSafeSelectionMeta(info)
     };
   }
 
-  function countNonSpaceChars(text) {
-    let count = 0;
-    for (const ch of text) {
-      if (!/\s/.test(ch)) count += 1;
-    }
-    return count;
-  }
-
-  function getSelectionText(range, selection) {
-    if (typeof UniSelectionText?.semanticTextFromRange === "function") {
-      return UniSelectionText.semanticTextFromRange(range, selection.toString());
-    }
-    return selection.toString();
-  }
-
-  function getSelectionRect(range) {
-    const rects = range.getClientRects();
-    if (rects.length > 0) {
-      let top = Infinity;
-      let left = Infinity;
-      let right = -Infinity;
-      let bottom = -Infinity;
-
-      for (const r of rects) {
-        top = Math.min(top, r.top);
-        left = Math.min(left, r.left);
-        right = Math.max(right, r.right);
-        bottom = Math.max(bottom, r.bottom);
-      }
-
-      return {
-        top,
-        left,
-        right,
-        bottom,
-        width: right - left,
-        height: bottom - top
+  function patchHistoryOnce() {
+    if (historyPatched || window.__uniHistoryPatched) return;
+    historyPatched = true;
+    window.__uniHistoryPatched = true;
+    for (const name of ["pushState", "replaceState"]) {
+      const original = history[name];
+      if (typeof original !== "function") continue;
+      history[name] = function patchedHistoryMethod(...args) {
+        const result = original.apply(this, args);
+        scheduleRouteRecovery(name);
+        return result;
       };
     }
-
-    return range.getBoundingClientRect();
   }
 
-  function getAnchorElement(range) {
-    let node = range.startContainer;
-    if (node.nodeType === Node.TEXT_NODE) {
-      return node.parentElement || document.body;
-    }
-    if (node.nodeType === Node.ELEMENT_NODE) {
-      return node;
-    }
-    return document.body;
+  function startLifecycleObserver() {
+    if (observer || !document.documentElement) return;
+    observer = new MutationObserver(() => scheduleRouteRecovery("mutation"));
+    observer.observe(document.documentElement, { childList: true, subtree: false });
   }
 
-  function isInsideUniUi(range) {
-    const node = range.commonAncestorContainer;
-    const el = node.nodeType === Node.TEXT_NODE ? node.parentElement : node;
-    if (!el) return false;
-
-    return Boolean(
-      el.closest?.("#uni-bubble-host, #uni-answer-host") ||
-      el.getRootNode?.()?.host?.id?.startsWith("uni-")
-    );
-  }
-
-  function isEditableTarget(el) {
-    if (!el) return false;
-    if (el.isContentEditable) return true;
-    const tag = el.tagName;
-    return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+  function scheduleRouteRecovery(reason) {
+    clearTimeout(routeTimer);
+    routeTimer = setTimeout(() => {
+      if (!UniGuards.isSupportedPage()) return;
+      if (!document.documentElement.dataset.uniMounted) document.documentElement.dataset.uniMounted = "true";
+      ensureOverlay();
+      if (!overlay?.isPanelOpen()) scheduleSelectionCheck(`route:${reason}`, ROUTE_SETTLE_MS);
+    }, ROUTE_SETTLE_MS);
   }
 
   function queryGroq(payload) {
@@ -231,7 +270,7 @@
   }
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", init);
+    document.addEventListener("DOMContentLoaded", init, { once: true });
   } else {
     init();
   }

@@ -30,6 +30,9 @@ assert("system prompt present", messages[0].role === "system" && messages[0].con
 assert("developer groundedness present", messages[1].content === DEVELOPER_GROUNDEDNESS_PROMPT);
 assert("selected text in user message", messages[2].content.includes("Revenue was $4.2M in Q1."));
 assert("user task in user message", messages[2].content.includes("USER TASK:"));
+assert("format rules included", messages[2].content.includes("OUTPUT FORMAT RULES:"));
+assert("math latex rule included", messages[2].content.includes("inline math as \\( ... \\"));
+assert("insufficient context phrase included", messages[2].content.includes("The selected text does not contain enough information to answer accurately."));
 
 const req = buildChatRequest(settings, "Hello world test.", "", null);
 assert("low default temperature", req.temperature === 0.1);

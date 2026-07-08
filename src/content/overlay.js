@@ -1,4 +1,4 @@
-/* global window, UniStyleSampler, UniOutputSanitizer, UniExpressions, UniAnimationState, UNI_CONSTANTS, UniThemeRegistry */
+/* global window, UniStyleSampler, UniOutputSanitizer, UniExpressions, UniAnimationState, UNI_CONSTANTS, UniThemeRegistry, UniAnswerRenderer */
 (function (root) {
   const PANEL_ID = "uni-answer-host";
   const BUBBLE_ID = "uni-bubble-host";
@@ -20,6 +20,7 @@
       this.localInstructions = "";
       this.statusTimer = null;
       this.copyResetTimer = null;
+      this.bubbleHideTimer = null;
       this.answerFrame = null;
       this.asciiAnimationsEnabled = true;
       this.themeMode = "glyph";
@@ -40,7 +41,7 @@
     }
 
     isBubbleVisible() {
-      return Boolean(this.bubbleShadow?.querySelector(".uni-bubble"));
+      return Boolean(this.bubbleShadow?.querySelector(".uni-bubble.visible"));
     }
 
     isPanelOpen() {
@@ -48,14 +49,18 @@
     }
 
     createBubbleHost() {
-      if (this.bubbleHost) return;
+      if (this.bubbleHost?.isConnected) return;
+      if (this.bubbleHost && !this.bubbleHost.isConnected) {
+        document.documentElement.appendChild(this.bubbleHost);
+        return;
+      }
       this.bubbleHost = document.createElement("div");
       this.bubbleHost.id = BUBBLE_ID;
       Object.assign(this.bubbleHost.style, {
         position: "fixed",
         top: "0",
         left: "0",
-        zIndex: "2147483646",
+        zIndex: "2147483647",
         pointerEvents: "none",
         margin: "0",
         padding: "0",
@@ -69,7 +74,11 @@
     }
 
     createPanelHost() {
-      if (this.panelHost) return;
+      if (this.panelHost?.isConnected) return;
+      if (this.panelHost && !this.panelHost.isConnected) {
+        document.documentElement.appendChild(this.panelHost);
+        return;
+      }
       this.panelHost = document.createElement("div");
       this.panelHost.id = PANEL_ID;
       Object.assign(this.panelHost.style, {
@@ -137,6 +146,10 @@
     }
 
     showBubbleUnsafe({ text, rect, anchorElement }) {
+      if (this.bubbleHideTimer) {
+        clearTimeout(this.bubbleHideTimer);
+        this.bubbleHideTimer = null;
+      }
       this.selectedText = text.trim();
       this.selectionRect = rect;
       this.anchorElement = anchorElement;
@@ -192,15 +205,20 @@
 
     hideBubble() {
       if (!this.bubbleShadow) return;
+      if (this.bubbleHideTimer) {
+        clearTimeout(this.bubbleHideTimer);
+        this.bubbleHideTimer = null;
+      }
       const bubble = this.bubbleShadow.querySelector(".uni-bubble");
       if (bubble) {
         bubble.classList.remove("visible");
-        setTimeout(() => {
-          if (this.bubbleShadow && !this.isPanelOpen()) {
+        this.bubbleHideTimer = setTimeout(() => {
+          if (this.bubbleShadow && !this.isPanelOpen() && !this.bubbleShadow.querySelector(".uni-bubble.visible")) {
             this.bubbleExpression?.destroy();
             this.bubbleExpression = null;
             this.bubbleShadow.innerHTML = "";
           }
+          this.bubbleHideTimer = null;
         }, 180);
       } else {
         this.bubbleExpression?.destroy();
@@ -365,36 +383,25 @@
       body.dataset.state = "answer";
       body.classList.remove("uni-refreshing");
 
-      if (!animate) {
-        body.textContent = "";
-        const answer = document.createElement("div");
+      body.textContent = "";
+      const renderer = typeof UniAnswerRenderer !== "undefined" ? UniAnswerRenderer : null;
+      const answer = renderer?.renderAnswer
+        ? renderer.renderAnswer(text, document)
+        : document.createElement("div");
+
+      if (!renderer?.renderAnswer) {
         answer.className = "uni-answer";
         answer.textContent = text;
-        body.appendChild(answer);
-        this.setAgentVisualState("answer_ready");
-        return;
       }
 
-      body.textContent = "";
-      const answer = document.createElement("div");
-      answer.className = "uni-answer typing";
+      if (animate) answer.classList.add("typing");
       body.appendChild(answer);
-
-      let i = 0;
-      const chunk = Math.max(2, Math.floor(text.length / 60));
-      const tick = () => {
-        i = Math.min(text.length, i + chunk);
-        answer.textContent = text.slice(0, i);
-        if (i < text.length) {
-          this.answerFrame = requestAnimationFrame(tick);
-        } else {
-          this.answerFrame = null;
-          answer.classList.remove("typing");
-          this.setAgentVisualState("answer_ready");
-        }
-      };
       this.setAgentVisualState("validating");
-      this.answerFrame = requestAnimationFrame(tick);
+      this.answerFrame = requestAnimationFrame(() => {
+        answer.classList.remove("typing");
+        this.answerFrame = null;
+        this.setAgentVisualState("answer_ready");
+      });
     }
 
     renderError(payload) {
@@ -495,7 +502,11 @@
 
     async copyAnswer() {
       if (this.isLoading) return;
-      const text = this.currentAnswer || this.panelShadow?.querySelector(".uni-answer")?.textContent;
+      const answerEl = this.panelShadow?.querySelector(".uni-answer");
+      const renderer = typeof UniAnswerRenderer !== "undefined" ? UniAnswerRenderer : null;
+      const text = renderer?.extractPlainTextForCopy
+        ? renderer.extractPlainTextForCopy(answerEl, this.currentAnswer)
+        : (this.currentAnswer || answerEl?.textContent);
       if (!text) return;
 
       try {
@@ -534,8 +545,10 @@
       this.clearLoadingProgress();
       if (this.statusTimer) clearTimeout(this.statusTimer);
       if (this.copyResetTimer) clearTimeout(this.copyResetTimer);
+      if (this.bubbleHideTimer) clearTimeout(this.bubbleHideTimer);
       this.statusTimer = null;
       this.copyResetTimer = null;
+      this.bubbleHideTimer = null;
       this.destroyExpressionControllers();
       if (this.panelShadow) this.panelShadow.innerHTML = "";
       this.currentAnswer = "";
@@ -623,17 +636,19 @@
     }
 
     renderBubbleMarkup() {
+      const logoUrl = chrome.runtime.getURL("icons/logo-uni.png");
       return `<button class="uni-bubble" type="button" aria-label="Ask Uni about selected text" title="Ask Uni (Ctrl+Shift+U)">
-        <span class="uni-bubble-icon" aria-hidden="true"><span class="uni-expression uni-expression-bubble"></span></span>
+        <span class="uni-bubble-mark" aria-hidden="true"><img class="uni-logo" src="${logoUrl}" alt="" /><span class="uni-expression uni-expression-bubble"></span></span>
         <span class="uni-bubble-label">Uni</span>
       </button>`;
     }
 
     renderPanelMarkup() {
+      const logoUrl = chrome.runtime.getURL("icons/logo-uni.png");
       return `<div class="uni-panel" role="dialog" aria-label="Uni answer">
         <div class="uni-body" data-state="idle" role="region" aria-live="polite"></div>
         <div class="uni-toolbar" aria-label="Answer actions">
-          <span class="uni-title"><span class="uni-expression uni-expression-small" aria-hidden="true"></span><span class="uni-title-text">Uni</span><span class="uni-sr-status" aria-live="polite" aria-atomic="true"></span></span>
+          <span class="uni-title"><img class="uni-toolbar-logo" src="${logoUrl}" alt="" aria-hidden="true" /><span class="uni-expression uni-expression-small" aria-hidden="true"></span><span class="uni-title-text">Uni</span><span class="uni-sr-status" aria-live="polite" aria-atomic="true"></span></span>
           <div class="uni-actions">
             <button class="uni-btn uni-copy" type="button" title="Copy answer">Copy</button>
             <button class="uni-btn uni-regen" type="button" title="Regenerate answer" aria-label="Regenerate answer">Again</button>
@@ -649,7 +664,8 @@
       this.ensureStylesheet(shadow);
       const host = shadow.host;
       host.classList.toggle("uni-theme-glyph", this.themeMode === "glyph");
-      host.classList.toggle("uni-theme-adaptive", this.themeMode !== "glyph");
+      host.classList.toggle("uni-theme-halftone", this.themeMode === "halftone");
+      host.classList.toggle("uni-theme-adaptive", this.themeMode === "adaptive");
       host.classList.toggle("uni-motion-off", this.motionIntensity === "off");
       host.classList.toggle("uni-motion-low", this.motionIntensity === "low");
       host.classList.toggle("uni-motion-medium", this.motionIntensity === "medium");
@@ -660,7 +676,7 @@
         themeStyle.dataset.uniTheme = "true";
         shadow.appendChild(themeStyle);
       }
-      themeStyle.textContent = this.themeMode === "glyph" ? "" : themeToCssVariables(theme);
+      themeStyle.textContent = this.themeMode === "adaptive" ? themeToCssVariables(theme) : "";
     }
 
     ensureStylesheet(shadow) {
@@ -713,7 +729,7 @@
   function normalizeThemeMode(value) {
     return root.UniThemeRegistry?.normalizeThemeMode
       ? root.UniThemeRegistry.normalizeThemeMode(value)
-      : (value === "adaptive" ? "adaptive" : "glyph");
+      : (["adaptive", "glyph", "halftone"].includes(value) ? value : "glyph");
   }
 
   function normalizeMotionIntensity(value) {
